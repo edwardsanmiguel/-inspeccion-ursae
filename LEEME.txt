@@ -1,0 +1,8 @@
+Carpeta lista para publicar en un hosting HTTPS (p. ej. https://www.ursae.com.co/inspeccion/ o https://inspeccion.ursae.com.co).
+
+1. Suba TODOS los archivos de esta carpeta a la misma carpeta del servidor (index.html, sw.js, manifest.json, icon-192.png, icon-512.png).
+2. Abra la dirección en Chrome del teléfono o tablet. La primera vez pida permiso de ubicación ("Permitir").
+3. Menú de Chrome > "Añadir a pantalla de inicio" para usarla como app; queda disponible sin señal después de la primera apertura.
+4. Los datos se guardan en cada dispositivo (no en el servidor). Exporte el JSON al final de cada jornada como respaldo.
+
+5. La carpeta ocr/ contiene el motor de lectura de placas (OCR); debe subirse completa junto con index.html.
