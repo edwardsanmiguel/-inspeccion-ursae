@@ -744,7 +744,7 @@ function interpretar(text,conMaestro=true){text=text+'\n'+unirVertical(text);con
  // 3) marcas y modelos reconocibles en la placa
  const has=re=>re.test(U);
  if(has(/SCANIA/)){setAuto('f-motor-marca','Scania',filled);const m=U.match(/\bDC\s?(09|13|16)\s?(\d{3})\s?([A-Z])?\b/);if(m)setAuto('f-motor-modelo','DC'+m[1]+' '+m[2]+(m[3]||''),filled)}
- if(has(/VOLVO/)){setAuto('f-motor-marca','Volvo',filled);const m=U.match(/\bTAD\s?(\d{3,4})\s?([A-Z]{2})\b/);if(m)setAuto('f-motor-modelo','TAD'+m[1]+m[2],filled)}
+ if(has(/VOLVO/)){setAuto('f-motor-marca','Volvo',filled);const m=U.match(/\bT([AW])D\s?(\d{3,4})\s?([A-Z]{2})\b/);if(m)setAuto('f-motor-modelo','T'+m[1]+'D'+m[2]+m[3],filled)}
  if(has(/CUMMINS/)){const m=U.match(/\b(KTA\s?50|KTAA?\s?19|QST\s?30|QSX\s?15|QSK\s?\d{2})\s?-?\s?(G\d{1,2})?\b/);if(has(/ENGINE|MOTOR|KTA|QS[TXK]/)){setAuto('f-motor-marca','Cummins',filled);if(m)setAuto('f-motor-modelo',m[1].replace(/\s/g,'')+(m[2]?'-'+m[2]:''),filled)}if(has(/PCC\s?(3300|2300|1302|1301)/)){setAuto('f-ctl-marca','Cummins',filled);setAuto('f-ctl-modelo','PCC '+U.match(/PCC\s?(3300|2300|1302|1301)/)[1],filled)}}
  if(has(/PERKINS/)){setAuto('f-motor-marca','Perkins',filled);const m=U.match(/\b(\d{4}[A-Z]-?E\d{2}TAG\d[A-Z]?)\b/);if(m)setAuto('f-motor-modelo',m[1],filled)}
  if(has(/\bMTU\b/)){setAuto('f-motor-marca','MTU',filled);const m=U.match(/\b(\d{2}V\s?\d{4}\s?[A-Z]\d{2})\b/);if(m)setAuto('f-motor-modelo',m[1],filled)}
@@ -761,10 +761,14 @@ function interpretar(text,conMaestro=true){text=text+'\n'+unirVertical(text);con
  const kv=U.match(/\b(\d{3,4})\s?KVA\b/);if(kv){if(tipoSeg.get()==='Transformador')setAuto('f-t-kva',kv[1],filled);else setAuto('f-kva',kv[1],filled)}
  // 6) series con etiqueta: a qué componente pertenece la placa
  const esMotor=has(/SCANIA|VOLVO|PERKINS|\bMTU\b|ENGINE|MOTOR/),esGen=has(/LEROY|\bWEG\b|STAMFORD|MARATHON|MECC|ALTERNAT|GENERATOR|GERADOR/);
- lines.forEach(l=>{const m=l.match(/(?:S\/N|S\.N\.|SN|SERIAL\s?(?:NO|N°|NUMBER)?|SERIE|N°|Nº|NO\.|NUMERO|NÚMERO|ENGINE\s?(?:NO|N°|SERIAL)|MOTOR\s?N[°º]?)\s*[:#\.]?\s*([A-Z0-9][A-Z0-9\-\/]{4,})/);if(!m)return;const v=m[1].replace(/^(TECG\d{5})[AB]$/,'$1');if(IDX[norm(v)])setAuto('f-serie',v,filled);else if(esMotor&&!esGen)setAuto('f-motor-serie',v,filled);else if(esGen&&!esMotor)setAuto('f-gen-serie',v,filled);else setAuto('f-serie',v,filled)});
+ let sec='';lines.forEach(l=>{if(/DADOS\s+\S{1,3}\s+MOTOR|ENGINE DATA|DATOS DEL MOTOR|^MOTOR\b|^ENGINE\b/.test(l))sec='motor';else if(/DADOS\s+\S{1,3}\s+GERADOR|GENERATOR DATA|DATOS DEL GENERADOR|ALTERNATOR|^GERADOR\b|^GENERADOR\b|^GENERATOR\b/.test(l))sec='gen';
+  const pj=l.match(/(?:PROJETO|PROJECT|PROYECTO)\s*[:#\.]?\s*([A-Z0-9][A-Z0-9\-\/]{3,})/);if(pj&&IDX[norm(pj[1])])setAuto('f-serie',pj[1],filled);
+  const m=l.match(/(?:S\/N|S\.N\.|\bSN\b|\bNS\b|SERIAL\s?(?:NO|N°|NUMBER)?|N[°º]?\s?DE\s?S[EÉ]RIE|SERIE|N°|Nº|NO\.|NUMERO|NÚMERO|ENGINE\s?(?:NO|N°|SERIAL)|MOTOR\s?N[°º]?)\s*[:#\.]?\s*([A-Z0-9][A-Z0-9\-\/]{4,})/);if(!m)return;const v=m[1].replace(/^(TECG\d{5})[AB]$/,'$1');
+  const bm=buscarMaestro([v]);if(bm)setAuto('f-serie',bm.g?bm.g.s:bm.t?bm.t.s:v,filled);else if(sec==='motor')setAuto('f-motor-serie',v,filled);else if(sec==='gen')setAuto('f-gen-serie',v,filled);else if(esMotor&&!esGen)setAuto('f-motor-serie',v,filled);else if(esGen&&!esMotor)setAuto('f-gen-serie',v,filled);else setAuto('f-serie',v,filled)});
  // 7) series sin etiqueta con formato conocido del packager
  const ps=U.match(/\b(TECG\s?\d{5}\s?[AB]?|TERP\s?\d{5}|DSWF\s?\d{5}|BRG\s?\d{3})\b/);if(ps)setAuto('f-serie',ps[1].replace(/\s/g,'').replace(/^(TECG\d{5})[AB]$/,'$1'),filled);
  if(has(/SCANIA/)){const sn=U.match(/\b(\d{7})\b/);if(sn&&!esGen)setAuto('f-motor-serie',sn[1],filled)}
+ if(has(/VOLVO/)&&!esGen){const sn=U.match(/\b(20\d{8})\b/);if(sn)setAuto('f-motor-serie',sn[1],filled)}
  // 8) tipo por contexto
  if(!match){if(has(/TRANSFORM|ONAN|13\.?8\s?KV|13800/))tipoSeg.set('Transformador');else if(has(/SEL-?\d{3}|SEPAM|METAL-?CLAD|SWITCHGEAR|\bRMU\b/))tipoSeg.set('Metalclad')}
 
