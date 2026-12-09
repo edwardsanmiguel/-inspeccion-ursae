@@ -85,6 +85,21 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <div id="aviso-visor" class="aviso hidden"><b>Este archivo se abrió en un visor interno, no en un navegador.</b> Aquí no funcionan las fotos, el GPS ni el PDF. Ábrelo en Chrome: en <i>Mis archivos</i> mantén presionado el archivo → <i>Abrir con</i> → <i>Chrome</i>; o en Chrome escribe <code>file:///sdcard/Download/</code> y toca el archivo.</div>
 <!-- ======== Vista principal ======== -->
 <div id="vista-lista">
+  <div class="card" style="border-color:var(--accent)">
+    <div class="row" style="justify-content:space-between;align-items:flex-end">
+      <div style="flex:1;min-width:200px"><label for="h-insp">Inspección activa (central · fecha)</label><select id="h-insp"></select></div>
+      <button type="button" class="primary" id="btn-nueva-insp">➕ Nueva inspección</button>
+    </div>
+    <p class="muted" style="margin:8px 0 0">Cada inspección guarda sus propios equipos, informe y exportaciones. Antes de empezar una nueva, exporta los datos (JSON) de la actual como respaldo.</p>
+    <div id="nueva-insp" class="hidden" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">
+      <div class="grid">
+        <div><label for="n-central">Central / SE</label><select id="n-central"><option>Nizuc</option><option>Cancún</option><option>Xcalacoco</option><option>Chankanaab (Cozumel)</option></select></div>
+        <div><label for="n-fecha">Fecha</label><input id="n-fecha" type="date"></div>
+        <div><label for="n-nombre">Nombre (opcional)</label><input id="n-nombre" placeholder="Se arma con central y fecha"></div>
+      </div>
+      <div class="row" style="margin-top:10px;justify-content:flex-end"><button type="button" id="n-cancelar">Cancelar</button><button type="button" class="primary" id="n-crear">Crear y empezar</button></div>
+    </div>
+  </div>
   <div class="card">
     <h2 style="margin-top:0">Datos del informe</h2>
     <div class="grid">
@@ -670,7 +685,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 (function(){
 const $=s=>document.querySelector(s);
 const HEAD_KEYS=['h-cliente','h-proyecto','h-central','h-fecha','h-tecnicos','h-cond'];
-let items=[]; let editId=null; let fotos=[]; let origs=[];
+let items=[]; let allItems=[]; let insp=''; let insps=[]; let editId=null; let fotos=[]; let origs=[];
 // ---------- almacenamiento (IndexedDB con respaldo en memoria)
 let db=null;
 function openDB(){return new Promise(res=>{try{const r=indexedDB.open('ursae-inspeccion',1);r.onupgradeneeded=()=>{r.result.createObjectStore('items',{keyPath:'id'});r.result.createObjectStore('meta')};r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>res()}catch(e){res()}})}
@@ -683,7 +698,7 @@ function metaPut(k,v){return new Promise(res=>{if(!db)return res();const q=tx('m
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1800)}
 // ---------- cabecera
 function head(){const o={};HEAD_KEYS.forEach(k=>o[k]=$('#'+k).value);return o}
-async function saveHead(){await metaPut('head',head())}
+async function saveHead(){await metaPut('head:'+insp,head())}
 HEAD_KEYS.forEach(k=>$('#'+k).addEventListener('change',saveHead));
 // ---------- segmentos
 function seg(id,onChange){const el=$('#'+id);el.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{el.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');onChange&&onChange(b.dataset.v)}));return{get:()=>el.querySelector('[aria-pressed="true"]').dataset.v,set:v=>{el.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===v?'true':'false'));onChange&&onChange(v)}}}
@@ -839,8 +854,8 @@ function compress(file){return new Promise(async(res,rej)=>{const ex=await exif(
 $('#btn-guardar').addEventListener('click',async()=>{const it={id:editId||('e'+Date.now()),tipo:tipoSeg.get(),energ:energSeg.get(),estado:estadoSeg.get(),layout:layoutSeg.get(),fotos,fecha:new Date().toISOString()};F.forEach(k=>it[k]=$('#'+k).value.trim());it.central=it['f-central'];it.tag=it['f-tag'];it.serie=it['f-serie'];it.modelo=it['f-modelo'];it.horas=it['f-horas'];{const mg=manualGeo();const src=geo||ultimoExif||mg;it.gps=src?src.lat.toFixed(5)+', '+src.lng.toFixed(5):(editId&&items.find(x=>x.id===editId)||{}).gps||''}
  if(!it.tag&&!it.serie){toast('Pon al menos el tag o la serie');return}
  const ms=(it['f-motor-serie']||'').replace(/\D/g,'');if(it['f-motor-marca']==='Volvo'&&ms&&ms.length!==10)toast('Ojo: serie Volvo suele tener 10 dígitos ('+ms.length+')');else if(it['f-motor-marca']==='Scania'&&ms&&ms.length!==7)toast('Ojo: serie Scania suele tener 7 dígitos ('+ms.length+')');
- const idx=items.findIndex(x=>x.id===it.id);if(idx>=0)items[idx]=it;else items.push(it);await dbPut(it);render();show('vista-lista');toast('Equipo guardado')});
-$('#btn-borrar').addEventListener('click',async()=>{if(!editId)return;const b=$('#btn-borrar');if(b.dataset.confirm!=='1'){b.dataset.confirm='1';b.textContent='¿Eliminar? Toca otra vez';setTimeout(()=>{b.dataset.confirm='';b.textContent='Eliminar'},3000);return}items=items.filter(x=>x.id!==editId);await dbDel(editId);render();show('vista-lista');toast('Equipo eliminado')});
+ it.insp=insp;const idx=allItems.findIndex(x=>x.id===it.id);if(idx>=0)allItems[idx]=it;else allItems.push(it);refrescar();await dbPut(it);render();show('vista-lista');toast('Equipo guardado')});
+$('#btn-borrar').addEventListener('click',async()=>{if(!editId)return;const b=$('#btn-borrar');if(b.dataset.confirm!=='1'){b.dataset.confirm='1';b.textContent='¿Eliminar? Toca otra vez';setTimeout(()=>{b.dataset.confirm='';b.textContent='Eliminar'},3000);return}allItems=allItems.filter(x=>x.id!==editId);refrescar();await dbDel(editId);render();show('vista-lista');toast('Equipo eliminado')});
 // ---------- informe
 function informeHTML(){const h=head();const grupos=['Grupo electrógeno','Transformador','Metalclad'];let out=`<div class="eq"><h2 style="margin:0 0 6px">${esc(h['h-proyecto'])}</h2><table><tr><td>Cliente</td><td>${esc(h['h-cliente'])}</td></tr><tr><td>Central / SE</td><td>${esc([...new Set(items.map(i=>i.central).filter(Boolean))].join(', ')||h['h-central'])}</td></tr><tr><td>Fecha</td><td>${esc(h['h-fecha'])}</td></tr><tr><td>Técnicos URSAE</td><td>${esc(h['h-tecnicos'])}</td></tr><tr><td>Condiciones del recorrido</td><td>${esc(h['h-cond'])}</td></tr><tr><td>Equipos registrados</td><td>${items.length} (${grupos.map(g=>items.filter(i=>i.tipo===g).length+' '+g.toLowerCase()).join(', ')})</td></tr><tr><td>Fuera de layout</td><td>${items.filter(i=>i.layout==='No corresponde').length}</td></tr></table></div>`;
  for(const g of grupos){const list=items.filter(i=>i.tipo===g).sort((a,b)=>(a.central+a.tag+(a['f-unidad']||'')).localeCompare(b.central+b.tag+(b['f-unidad']||'')));if(!list.length)continue;out+=`<h2>${g} (${list.length})</h2>`;
@@ -892,13 +907,26 @@ $('#btn-pdf').addEventListener('click',pdfInforme);$('#btn-pdf2').addEventListen
 function download(name,content,type){const blob=new Blob([content],{type});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 function fname(ext){const h=head();return `Informe ${h['h-central']} ${h['h-fecha']||''}`.trim().replace(/[\\/:*?"<>|]/g,'-')+ext}
 $('#btn-descargar-informe').addEventListener('click',()=>{const css=document.querySelector('style').textContent;const html=`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(fname(''))}</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"><style>${css}</style></head><body><div class="wrap">${document.querySelector('header').outerHTML.replace(/<p class="muted">[\s\S]*?<\/p>/,'').replace(/Informe de inspección visual</,'Informe de inspección visual – '+esc(head()['h-central'])+'<')}<div id="informe">${informeHTML()}</div>${document.querySelector('footer.pie').outerHTML}</div></body></html>`;download(fname('.html'),html,'text/html');toast('Informe descargado')});
-$('#btn-json').addEventListener('click',()=>{download(fname('.json'),JSON.stringify({head:head(),items},null,1),'application/json');toast('Datos exportados')});
+$('#btn-json').addEventListener('click',()=>{download(fname('.json'),JSON.stringify({inspeccion:insp,head:head(),items},null,1),'application/json');toast('Datos exportados')});
 $('#btn-csv').addEventListener('click',()=>{const cols=['tipo','central','tag','serie','modelo','f-motor-marca','f-motor-modelo','f-motor-serie','f-motor-serie2','f-gen-marca','f-gen-modelo','f-gen-serie','f-kva','f-ctl-marca','f-ctl-modelo','f-unidad','f-t-kva','f-t-rel','f-t-grupo','f-t-fab','f-m-fab','f-m-celdas','f-m-rele','f-m-int','energ','horas','f-horas2','f-energ-obs','estado','f-obs','gps','layout'];const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const csv='﻿'+cols.join(';')+';fotos\n'+items.map(i=>cols.map(c=>q(i[c])).join(';')+';'+(i.fotos||[]).length).join('\n');download(fname('.csv'),csv,'text/csv');toast('CSV exportado')});
 $('#btn-importar').addEventListener('click',()=>$('#f-import').click());
-$('#f-import').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());let n=0;for(const it of (data.items||[])){if(!items.find(x=>x.id===it.id)){items.push(it);await dbPut(it);n++}}render();toast(n+' equipos importados')}catch(err){toast('Archivo no válido')}e.target.value=''});
+$('#f-import').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());let n=0;for(const it of (data.items||[])){if(!allItems.find(x=>x.id===it.id)){it.insp=insp;allItems.push(it);await dbPut(it);n++}}refrescar();render();toast(n+' equipos importados')}catch(err){toast('Archivo no válido')}e.target.value=''});
 // ---------- inicio
 (function(){const ua=navigator.userAgent;const wv=/; wv\)/.test(ua)||(/Android/.test(ua)&&/Version\/[\d.]+/.test(ua)&&!/SamsungBrowser|Firefox|OPR|EdgA/.test(ua));if(wv)$('#aviso-visor').classList.remove('hidden')})();
-(async()=>{await openDB();items=await dbAll();const h=await metaGet('head');if(h)HEAD_KEYS.forEach(k=>{if(h[k]!=null)$('#'+k).value=h[k]});if(!$('#h-fecha').value)$('#h-fecha').value=new Date().toISOString().slice(0,10);render()})();
+function refrescar(){items=allItems.filter(i=>(i.insp||'')===insp)}
+function renderInsps(){const s=$('#h-insp');s.innerHTML=insps.map(n=>`<option${n===insp?' selected':''}>${esc(n)}</option>`).join('')}
+async function cargarHead(){const hh=await metaGet('head:'+insp);HEAD_KEYS.forEach(k=>{const el=$('#'+k);if(hh&&hh[k]!=null)el.value=hh[k];else if(k==='h-tecnicos')el.value=el.value;});if(!$('#h-fecha').value)$('#h-fecha').value=new Date().toISOString().slice(0,10)}
+async function cambiarInsp(n){insp=n;await metaPut('insp',insp);await cargarHead();refrescar();renderInsps();render()}
+$('#h-insp').addEventListener('change',e=>cambiarInsp(e.target.value));
+$('#btn-nueva-insp').addEventListener('click',()=>{$('#n-fecha').value=new Date().toISOString().slice(0,10);$('#n-nombre').value='';$('#nueva-insp').classList.remove('hidden')});
+$('#n-cancelar').addEventListener('click',()=>$('#nueva-insp').classList.add('hidden'));
+$('#n-crear').addEventListener('click',async()=>{const c=$('#n-central').value,f=$('#n-fecha').value||new Date().toISOString().slice(0,10);let n=($('#n-nombre').value||'').trim()||(c+' · '+f);if(insps.includes(n)){toast('Ya existe una inspección con ese nombre');return}insps.push(n);await metaPut('insps',insps);const prev=head();await metaPut('head:'+n,{'h-cliente':prev['h-cliente'],'h-proyecto':prev['h-proyecto'],'h-central':c,'h-fecha':f,'h-tecnicos':prev['h-tecnicos'],'h-cond':prev['h-cond']});$('#nueva-insp').classList.add('hidden');await cambiarInsp(n);toast('Inspección nueva: '+n)});
+(async()=>{await openDB();allItems=await dbAll();insps=(await metaGet('insps'))||[];insp=(await metaGet('insp'))||'';
+ const legacy=await metaGet('head');
+ if(!insps.length){const c=(legacy&&legacy['h-central'])||'Xcalacoco';const f=(legacy&&legacy['h-fecha'])||new Date().toISOString().slice(0,10);insp=c+' · '+f;insps=[insp];await metaPut('insps',insps);await metaPut('insp',insp);if(legacy)await metaPut('head:'+insp,legacy)}
+ if(!insp||!insps.includes(insp))insp=insps[0];
+ let mig=0;for(const it of allItems){if(!it.insp){it.insp=insps[0];await dbPut(it);mig++}}
+ await cargarHead();refrescar();renderInsps();render()})();
 })();
 if(location.protocol==='https:'&&'serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 </script>
