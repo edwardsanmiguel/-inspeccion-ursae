@@ -109,6 +109,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       <div><label for="h-fecha">Fecha</label><input id="h-fecha" type="date"></div>
       <div><label for="h-tecnicos">Técnicos URSAE</label><input id="h-tecnicos" placeholder="Nombres"></div>
     </div>
+    <label style="margin-top:10px;display:flex;align-items:center;gap:8px;color:var(--fg);font-size:.95rem"><input type="checkbox" id="h-coment" checked style="width:auto;margin:0"> Incluir los comentarios de cada equipo en el informe y el PDF</label>
     <label for="h-cond" style="margin-top:10px">Condiciones del recorrido</label>
     <textarea id="h-cond">CFE no autorizó energizar los controles ni intervenir los equipos en esta etapa: no se leyeron horómetros ni niveles de fluidos. La inspección fue visual externa, con registro de placas, series y estado general.</textarea>
   </div>
@@ -697,7 +698,9 @@ function metaGet(k){return new Promise(res=>{if(!db)return res(null);const q=tx(
 function metaPut(k,v){return new Promise(res=>{if(!db)return res();const q=tx('meta','readwrite').put(v,k);q.onsuccess=q.onerror=()=>res()})}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1800)}
 // ---------- cabecera
-function head(){const o={};HEAD_KEYS.forEach(k=>o[k]=$('#'+k).value);return o}
+function head(){const o={};HEAD_KEYS.forEach(k=>o[k]=$('#'+k).value);o['h-coment']=$('#h-coment').checked;return o}
+$('#h-coment').addEventListener('change',saveHead);
+function comentarioLimpio(s){return String(s||'').replace(/Diferencias placa vs listado maestro:\s*/g,'').replace(/(?:\s*[·;]\s*)?(?:Central|Motor|Modelo motor|Generador|kVA): (?:formulario|placa) "[^"]*" vs listado "[^"]*"/g,'').replace(/Tag de [^;\n]*; la conciliación lo ubica en [^;\n]*\.?/g,'').replace(/^[\s;·]+|[\s;·]+$/g,'').trim()}
 async function saveHead(){await metaPut('head:'+insp,head())}
 HEAD_KEYS.forEach(k=>$('#'+k).addEventListener('change',saveHead));
 // ---------- segmentos
@@ -863,7 +866,7 @@ function informeHTML(){const h=head();const grupos=['Grupo electrógeno','Transf
    if(g==='Grupo electrógeno'){rows.push(['Motor',[i['f-motor-marca'],i['f-motor-modelo']].filter(Boolean).join(' ')+(i['f-motor-serie']?' · S/N '+i['f-motor-serie']:'')+(i['f-motor-serie2']?' / B: '+i['f-motor-serie2']:'')],['Generador',[i['f-gen-marca'],i['f-gen-modelo']].filter(Boolean).join(' ')+(i['f-gen-serie']?' · S/N '+i['f-gen-serie']:'')+(i['f-kva']?' · '+i['f-kva']+' kVA':'')],['Control',[i['f-ctl-marca'],i['f-ctl-modelo']].filter(Boolean).join(' ')])}
    if(g==='Transformador'){rows.push(['Potencia / relación',(i['f-t-kva']||'')+' kVA · '+(i['f-t-rel']||'')],['Grupo de conexión',i['f-t-grupo']],['Fabricante',i['f-t-fab']])}
    if(g==='Metalclad'){rows.push(['Fabricante y tipo',i['f-m-fab']],['Celdas / módulos',i['f-m-celdas']],['Relés',i['f-m-rele']],['Interruptores',i['f-m-int']])}
-   rows.push(['Energización del control',i.energ+(i.energ==='Sí'?' · horómetro '+(i.horas||'—')+' h'+(i['f-horas2']?' / B: '+i['f-horas2']+' h':''):'')+(i['f-energ-obs']?' · '+i['f-energ-obs']:'')],['Estado general',i.estado],['Ubicación (GPS)',i.gps]);
+   rows.push(['Energización del control',i.energ+(i.energ==='Sí'?' · horómetro '+(i.horas||'—')+' h'+(i['f-horas2']?' / B: '+i['f-horas2']+' h':''):'')+(i['f-energ-obs']?' · '+i['f-energ-obs']:'')],['Estado general',i.estado]);if($('#h-coment').checked&&comentarioLimpio(i['f-obs']))rows.push(['Comentarios',comentarioLimpio(i['f-obs'])]);rows.push(['Ubicación (GPS)',i.gps]);
    out+=`<div class="eq"><b>${esc(i.tag||'(sin tag)')}${i['f-unidad']?' · unidad '+esc(i['f-unidad']):''}</b> <span class="pill ${i.estado==='Bueno'?'ok':i.estado==='Malo'?'bad':'mid'}">${esc(i.estado)}</span><table>${rows.filter(r=>r[1]&&String(r[1]).trim()).map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>${(i.fotos||[]).length?`<div class="fotos">${i.fotos.map(f=>`<img src="${f}" alt="">`).join('')}</div>`:''}</div>`}}
  return out}
 $('#btn-informe').addEventListener('click',()=>{$('#informe').innerHTML=informeHTML();show('vista-informe')});
@@ -899,7 +902,7 @@ function pdfInforme(){
    if(g==='Grupo electrógeno'){rows.push(['Motor',[i['f-motor-marca'],i['f-motor-modelo']].filter(Boolean).join(' ')+(i['f-motor-serie']?' · S/N '+i['f-motor-serie']:'')+(i['f-motor-serie2']?' / B: '+i['f-motor-serie2']:'')],['Generador',[i['f-gen-marca'],i['f-gen-modelo']].filter(Boolean).join(' ')+(i['f-gen-serie']?' · S/N '+i['f-gen-serie']:'')+(i['f-kva']?' · '+i['f-kva']+' kVA':'')],['Control',[i['f-ctl-marca'],i['f-ctl-modelo']].filter(Boolean).join(' ')])}
    if(g==='Transformador'){rows.push(['Potencia / relación',(i['f-t-kva']||'')+' kVA · '+(i['f-t-rel']||'')],['Grupo de conexión',i['f-t-grupo']],['Fabricante',i['f-t-fab']])}
    if(g==='Metalclad'){rows.push(['Fabricante y tipo',i['f-m-fab']],['Celdas / módulos',i['f-m-celdas']],['Relés',i['f-m-rele']],['Interruptores',i['f-m-int']])}
-   rows.push(['Energización del control',i.energ+(i.energ==='Sí'?' · horómetro '+(i.horas||'—')+' h'+(i['f-horas2']?' / B: '+i['f-horas2']+' h':''):'')+(i['f-energ-obs']?' · '+i['f-energ-obs']:'')],['Estado general',i.estado],['Ubicación (GPS)',i.gps]);
+   rows.push(['Energización del control',i.energ+(i.energ==='Sí'?' · horómetro '+(i.horas||'—')+' h'+(i['f-horas2']?' / B: '+i['f-horas2']+' h':''):'')+(i['f-energ-obs']?' · '+i['f-energ-obs']:'')],['Estado general',i.estado]);if($('#h-coment').checked&&comentarioLimpio(i['f-obs']))rows.push(['Comentarios',comentarioLimpio(i['f-obs'])]);rows.push(['Ubicación (GPS)',i.gps]);
    kv(rows);fotos(i.fotos);y+=2}}
  doc.save(fname('.pdf'));toast('PDF generado')}
 $('#btn-pdf').addEventListener('click',pdfInforme);$('#btn-pdf2').addEventListener('click',pdfInforme);
@@ -915,7 +918,7 @@ $('#f-import').addEventListener('change',async e=>{const file=e.target.files[0];
 (function(){const ua=navigator.userAgent;const wv=/; wv\)/.test(ua)||(/Android/.test(ua)&&/Version\/[\d.]+/.test(ua)&&!/SamsungBrowser|Firefox|OPR|EdgA/.test(ua));if(wv)$('#aviso-visor').classList.remove('hidden')})();
 function refrescar(){items=allItems.filter(i=>(i.insp||'')===insp)}
 function renderInsps(){const s=$('#h-insp');s.innerHTML=insps.map(n=>`<option${n===insp?' selected':''}>${esc(n)}</option>`).join('')}
-async function cargarHead(){const hh=await metaGet('head:'+insp);HEAD_KEYS.forEach(k=>{const el=$('#'+k);if(hh&&hh[k]!=null)el.value=hh[k];else if(k==='h-tecnicos')el.value=el.value;});if(!$('#h-fecha').value)$('#h-fecha').value=new Date().toISOString().slice(0,10)}
+async function cargarHead(){const hh=await metaGet('head:'+insp);HEAD_KEYS.forEach(k=>{const el=$('#'+k);if(hh&&hh[k]!=null)el.value=hh[k];else if(k==='h-tecnicos')el.value=el.value;});$('#h-coment').checked=!(hh&&hh['h-coment']===false);if(!$('#h-fecha').value)$('#h-fecha').value=new Date().toISOString().slice(0,10)}
 async function cambiarInsp(n){insp=n;await metaPut('insp',insp);await cargarHead();refrescar();renderInsps();render()}
 $('#h-insp').addEventListener('change',e=>cambiarInsp(e.target.value));
 $('#btn-nueva-insp').addEventListener('click',()=>{$('#n-fecha').value=new Date().toISOString().slice(0,10);$('#n-nombre').value='';$('#nueva-insp').classList.remove('hidden')});
