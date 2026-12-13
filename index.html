@@ -88,7 +88,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <div class="card" style="border-color:var(--accent)">
     <div class="row" style="justify-content:space-between;align-items:flex-end">
       <div style="flex:1;min-width:200px"><label for="h-insp">Inspección activa (central · fecha)</label><select id="h-insp"></select></div>
+      <button type="button" id="btn-renombrar">✎ Renombrar</button>
       <button type="button" class="primary" id="btn-nueva-insp">➕ Nueva inspección</button>
+    </div>
+    <div id="renombrar" class="hidden" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">
+      <div class="grid"><div><label for="r-nombre">Nuevo nombre de la inspección activa</label><input id="r-nombre"></div></div>
+      <p class="muted" style="margin:6px 0 0">Solo cambia el nombre: los equipos, fotos y cabecera de esta inspección se conservan tal cual.</p>
+      <div class="row" style="margin-top:10px;justify-content:flex-end"><button type="button" id="r-cancelar">Cancelar</button><button type="button" class="primary" id="r-ok">Guardar nombre</button></div>
     </div>
     <p class="muted" style="margin:8px 0 0">Cada inspección guarda sus propios equipos, informe y exportaciones. Antes de empezar una nueva, exporta los datos (JSON) de la actual como respaldo.</p>
     <div id="nueva-insp" class="hidden" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">
@@ -921,6 +927,12 @@ function renderInsps(){const s=$('#h-insp');s.innerHTML=insps.map(n=>`<option${n
 async function cargarHead(){const hh=await metaGet('head:'+insp);HEAD_KEYS.forEach(k=>{const el=$('#'+k);if(hh&&hh[k]!=null)el.value=hh[k];else if(k==='h-tecnicos')el.value=el.value;});$('#h-coment').checked=!(hh&&hh['h-coment']===false);if(!$('#h-fecha').value)$('#h-fecha').value=new Date().toISOString().slice(0,10)}
 async function cambiarInsp(n){insp=n;await metaPut('insp',insp);await cargarHead();refrescar();renderInsps();render()}
 $('#h-insp').addEventListener('change',e=>cambiarInsp(e.target.value));
+$('#btn-renombrar').addEventListener('click',()=>{$('#r-nombre').value=insp;$('#renombrar').classList.remove('hidden');$('#r-nombre').focus()});
+$('#r-cancelar').addEventListener('click',()=>$('#renombrar').classList.add('hidden'));
+$('#r-ok').addEventListener('click',async()=>{const n=($('#r-nombre').value||'').trim();if(!n){toast('Escribe un nombre');return}if(n===insp){$('#renombrar').classList.add('hidden');return}if(insps.includes(n)){toast('Ya existe una inspección con ese nombre');return}
+ const old=insp;insps=insps.map(x=>x===old?n:x);await metaPut('insps',insps);const hh=await metaGet('head:'+old);if(hh)await metaPut('head:'+n,hh);
+ let c=0;for(const it of allItems){if((it.insp||'')===old){it.insp=n;await dbPut(it);c++}}
+ insp=n;await metaPut('insp',insp);refrescar();renderInsps();render();$('#renombrar').classList.add('hidden');toast('Inspección renombrada ('+c+' equipos conservados)')});
 $('#btn-nueva-insp').addEventListener('click',()=>{$('#n-fecha').value=new Date().toISOString().slice(0,10);$('#n-nombre').value='';$('#nueva-insp').classList.remove('hidden')});
 $('#n-cancelar').addEventListener('click',()=>$('#nueva-insp').classList.add('hidden'));
 $('#n-crear').addEventListener('click',async()=>{const c=$('#n-central').value,f=$('#n-fecha').value||new Date().toISOString().slice(0,10);let n=($('#n-nombre').value||'').trim()||(c+' · '+f);if(insps.includes(n)){toast('Ya existe una inspección con ese nombre');return}insps.push(n);await metaPut('insps',insps);const prev=head();await metaPut('head:'+n,{'h-cliente':prev['h-cliente'],'h-proyecto':prev['h-proyecto'],'h-central':c,'h-fecha':f,'h-tecnicos':prev['h-tecnicos'],'h-cond':prev['h-cond']});$('#nueva-insp').classList.add('hidden');await cambiarInsp(n);toast('Inspección nueva: '+n)});
